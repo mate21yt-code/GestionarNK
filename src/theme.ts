@@ -1,0 +1,66 @@
+import { StyleSheet } from 'react-native';
+
+export const colors = {
+  bg: '#EEF2F4',
+  surface: '#FFFFFF',
+  ink: '#14212B',
+  muted: '#5F6F7A',
+  primary: '#0F6E56',
+  alert: '#C8372D',
+  alertBg: '#FBE9E7',
+  line: '#D5DDE2',
+};
+
+export const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg, padding: 16 },
+  title: { fontSize: 24, fontWeight: '700', color: colors.ink, marginBottom: 12 },
+  row: {
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    padding: 14,
+    marginBottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderLeftWidth: 4,
+    borderLeftColor: colors.line,
+  },
+  rowLow: { borderLeftColor: colors.alert, backgroundColor: colors.alertBg },
+  name: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  sub: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  input: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    color: colors.ink,
+    marginBottom: 10,
+  },
+  btn: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    padding: 14,
+    alignItems: 'center',
+  },
+  btnDisabled: { opacity: 0.6 },
+  btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  stepper: { flexDirection: 'row', alignItems: 'center' },
+  stepBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBtnText: { color: '#fff', fontSize: 22, fontWeight: '700' },
+  qty: {
+    minWidth: 64,
+    textAlign: 'center',
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.ink,
+  },
+});
