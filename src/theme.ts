@@ -46,6 +46,21 @@ export const s = StyleSheet.create({
   },
   btnDisabled: { opacity: 0.6 },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  actionBtn: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBtnText: {
+    color: colors.ink,
+    fontSize: 14,
+    fontWeight: '600',
+  },
   stepper: { flexDirection: 'row', alignItems: 'center' },
   stepBtn: {
     width: 40,

@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
-import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { getAuth, signInWithEmailAndPassword } from '@react-native-firebase/auth';
-import { s } from '../theme';
+import { colors, s } from '../theme';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -24,30 +32,82 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={[s.screen, { justifyContent: 'center' }]}>
-      <Text style={s.title}>GestionarNK</Text>
-      <TextInput
-        style={s.input}
-        placeholder="Email"
-        autoCapitalize="none"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <TextInput
-        style={s.input}
-        placeholder="Contraseña"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
-      <TouchableOpacity
-        style={[s.btn, loading && s.btnDisabled]}
-        onPress={login}
-        disabled={loading}
+    <KeyboardAvoidingView
+      style={[s.screen, { justifyContent: 'center' }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <View style={{ alignItems: 'center', marginBottom: 24 }}>
+        <View
+          style={{
+            width: 76,
+            height: 76,
+            borderRadius: 22,
+            backgroundColor: colors.primary,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 12,
+            elevation: 4,
+            shadowColor: colors.ink,
+            shadowOpacity: 0.16,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 4 },
+          }}
+        >
+          <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800' }}>
+            NK
+          </Text>
+        </View>
+        <Text style={[s.title, { marginBottom: 4, fontSize: 28 }]}>
+          GestionarNK
+        </Text>
+        <Text style={s.sub}>Pedidos rápidos y reportes en PDF</Text>
+      </View>
+
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderRadius: 16,
+          padding: 18,
+          borderWidth: 1,
+          borderColor: colors.line,
+          elevation: 2,
+        }}
       >
-        <Text style={s.btnText}>{loading ? 'Ingresando...' : 'Ingresar'}</Text>
-      </TouchableOpacity>
-    </View>
+        <Text style={[s.sub, { marginBottom: 6, fontWeight: '600' }]}>
+          Correo electrónico
+        </Text>
+        <TextInput
+          style={s.input}
+          placeholder="tu@correo.com"
+          placeholderTextColor={colors.muted}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          value={email}
+          onChangeText={setEmail}
+        />
+
+        <Text style={[s.sub, { marginBottom: 6, fontWeight: '600' }]}>
+          Contraseña
+        </Text>
+        <TextInput
+          style={[s.input, { marginBottom: 16 }]}
+          placeholder="••••••••"
+          placeholderTextColor={colors.muted}
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+        />
+
+        <TouchableOpacity
+          style={[s.btn, loading && s.btnDisabled]}
+          onPress={login}
+          disabled={loading}
+        >
+          <Text style={s.btnText}>
+            {loading ? 'Ingresando...' : 'Ingresar'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
   );
 }

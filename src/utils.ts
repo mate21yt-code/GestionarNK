@@ -1,21 +1,21 @@
-export type Unit = 'unit' | 'gram' | 'g' | 'kg' | 'un' | 'lt';
+export type Unit = 'unit' | 'gram' | 'g' | 'kg' | 'un' | 'unid' | 'lt' | 'lts';
 
-export type Product = {
+export type OrderItem = {
   id: string;
   name: string;
+  quantity: number;
   unit: Unit;
-  stock: number;
-  min_stock: number;
-  step: number;
 };
 
 export const formatQty = (q: number, unit: Unit) => {
   switch (unit) {
     case 'unit':
     case 'un':
+    case 'unid':
       return `${q} u.`;
     case 'g':
     case 'lt':
+    case 'lts':
     case 'kg':
       return `${q} ${unit}`;
     case 'gram':
@@ -25,8 +25,3 @@ export const formatQty = (q: number, unit: Unit) => {
         : `${q} g`;
   }
 };
-
-export const isLow = (p: Product) => p.min_stock > 0 && p.stock <= p.min_stock;
-
-export const getStep = (p: Pick<Product, 'step' | 'unit'>) =>
-  p.step > 0 ? p.step : p.unit === 'gram' || p.unit === 'g' ? 100 : 1;

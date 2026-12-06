@@ -1,70 +1,159 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
-  FlatList,
+  Modal,
+  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { OrderItem, useOrder } from './OrderContext';
+import { OrderItem, OrderUnit, useOrder } from './OrderContext';
 import { createOrderPdf } from '../pdf';
-import { s } from '../theme';
+import {
+  createSupplierIfNotExists,
+  fetchSuppliers,
+  SupplierItem,
+} from '../catalogService';
 import { formatQty } from '../utils';
+import { colors, s } from '../theme';
 
-function OrderRow({
-  item,
-  onUpdateQty,
-  onRemove,
-}: {
-  item: OrderItem;
-  onUpdateQty: (id: string, qty: number) => void;
-  onRemove: (id: string) => void;
-}) {
+const UNITS: OrderUnit[] = ['g', 'kg', 'un', 'lt'];
+
+function EditableOrderRow({ item }: { item: OrderItem }) {
+  const { updateItemName, updateItemQuantity, updateItemUnit, removeItem } =
+    useOrder();
+
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(item.name);
   const [draftQty, setDraftQty] = useState(String(item.quantity));
+  const [draftUnit, setDraftUnit] = useState<OrderUnit>(item.unit);
 
-  useEffect(() => {
+  const openEdit = () => {
+    setDraftName(item.name);
     setDraftQty(String(item.quantity));
-  }, [item.quantity]);
-
-  const commitQty = () => {
-    const parsed = Number(draftQty.replace(',', '.'));
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setDraftQty(String(item.quantity));
-      return Alert.alert('Cantidad inválida', 'La cantidad debe ser mayor a 0.');
-    }
-    onUpdateQty(item.id, parsed);
+    setDraftUnit(item.unit);
+    setEditing(true);
   };
 
-  return (
-    <View style={s.row}>
-      <View style={{ flex: 1 }}>
-        <Text style={s.name}>{item.name}</Text>
-        <Text style={s.sub}>Actual: {formatQty(item.quantity, item.unit)}</Text>
-      </View>
+  const saveEdit = () => {
+    const parsedQty = Number(draftQty.replace(',', '.'));
+    if (!draftName.trim()) {
+      return Alert.alert('Falta el nombre', 'El producto no puede quedar vacío.');
+    }
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+      return Alert.alert('Cantidad inválida', 'Ingresá una cantidad mayor a 0.');
+    }
 
+    const nameOk = updateItemName(item.id, draftName);
+    if (!nameOk) {
+      return Alert.alert(
+        'Nombre duplicado',
+        'Ya existe otro producto con ese nombre en el pedido.',
+      );
+    }
+
+    updateItemQuantity(item.id, parsedQty);
+    updateItemUnit(item.id, draftUnit);
+    setEditing(false);
+  };
+
+  const confirmDelete = () => {
+    Alert.alert(
+      'Eliminar producto',
+      `¿Querés quitar "${item.name}" del pedido?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: () => removeItem(item.id),
+        },
+      ],
+    );
+  };
+
+  if (!editing) {
+    return (
+      <View style={s.row}>
+        <View style={{ flex: 1, marginRight: 8 }}>
+          <Text style={s.name}>{item.name}</Text>
+          <Text style={s.sub}>{formatQty(item.quantity, item.unit)}</Text>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity style={s.actionBtn} onPress={openEdit}>
+            <Text style={s.actionBtnText}>Editar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.actionBtn} onPress={confirmDelete}>
+            <Text style={[s.actionBtnText, { color: colors.alert }]}>Borrar</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[s.row, { flexDirection: 'column', alignItems: 'stretch' }]}>
       <TextInput
-        style={[s.input, { width: 80, marginBottom: 0 }]}
-        keyboardType="decimal-pad"
-        value={draftQty}
-        onChangeText={setDraftQty}
-        onBlur={commitQty}
-        onSubmitEditing={commitQty}
+        style={s.input}
+        value={draftName}
+        onChangeText={setDraftName}
+        placeholder="Nombre del producto"
+        placeholderTextColor={colors.muted}
       />
 
-      <TouchableOpacity
-        style={[s.stepBtn, { marginLeft: 6 }]}
-        onPress={commitQty}
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: 6,
+          alignItems: 'center',
+          marginBottom: 8,
+        }}
       >
-        <Text style={s.stepBtnText}>✓</Text>
-      </TouchableOpacity>
+        <TextInput
+          style={[s.input, { flex: 1, marginBottom: 0 }]}
+          value={draftQty}
+          onChangeText={setDraftQty}
+          keyboardType="decimal-pad"
+          placeholder="Cantidad"
+          placeholderTextColor={colors.muted}
+        />
 
-      <TouchableOpacity
-        style={[s.stepBtn, { marginLeft: 6 }]}
-        onPress={() => onRemove(item.id)}
-      >
-        <Text style={s.stepBtnText}>✕</Text>
-      </TouchableOpacity>
+        {UNITS.map(u => {
+          const active = draftUnit === u;
+          return (
+            <TouchableOpacity
+              key={u}
+              style={[
+                s.actionBtn,
+                active && {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.primary,
+                },
+              ]}
+              onPress={() => setDraftUnit(u)}
+            >
+              <Text style={[s.actionBtnText, active && { color: '#fff' }]}>
+                {u}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TouchableOpacity style={[s.btn, { flex: 1 }]} onPress={saveEdit}>
+          <Text style={s.btnText}>Guardar cambios</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={s.actionBtn}
+          onPress={() => setEditing(false)}
+        >
+          <Text style={s.actionBtnText}>Cancelar</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -74,65 +163,292 @@ export default function OrderSummaryScreen({
 }: {
   onBackToAdd?: () => void;
 }) {
-  const { items, updateItemQuantity, removeItem, clearOrder } = useOrder();
+  const { items, saveOrderToHistory } = useOrder();
+
+  const [suppliers, setSuppliers] = useState<SupplierItem[]>([]);
+  const [loadingSuppliers, setLoadingSuppliers] = useState(true);
+  const [supplierPickerOpen, setSupplierPickerOpen] = useState(false);
+  const [supplierSearch, setSupplierSearch] = useState('');
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierItem | null>(
+    null,
+  );
+
+  const [addSupplierModal, setAddSupplierModal] = useState(false);
+  const [newSupplierName, setNewSupplierName] = useState('');
+  const [savingSupplier, setSavingSupplier] = useState(false);
+
+  const [note, setNote] = useState('');
   const [generating, setGenerating] = useState(false);
 
-  const handleGeneratePdf = async () => {
-    if (!items.length) {
-      return Alert.alert('Pedido vacío', 'Agregá al menos un producto para generar el PDF.');
-    }
-
-    setGenerating(true);
+  const loadSuppliers = useCallback(async (selectName?: string) => {
     try {
-      await createOrderPdf(
-        items.map(({ name, quantity, unit }) => ({
-          name,
-          quantity,
-          unit,
-        })),
+      setLoadingSuppliers(true);
+      const list = await fetchSuppliers();
+      setSuppliers(list);
+      if (selectName) {
+        const found = list.find(
+          sp => sp.name.toLowerCase() === selectName.toLowerCase(),
+        );
+        if (found) setSelectedSupplier(found);
+      }
+    } catch {
+      // Si todavía no hay proveedores o falla la lectura, no bloquea el resumen
+    } finally {
+      setLoadingSuppliers(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSuppliers();
+  }, [loadSuppliers]);
+
+  const filteredSuppliers = suppliers.filter(sp =>
+    sp.name.toLowerCase().includes(supplierSearch.trim().toLowerCase()),
+  );
+
+  const handleCreateSupplier = async () => {
+    const clean = newSupplierName.trim();
+    if (!clean) {
+      return Alert.alert(
+        'Falta el nombre',
+        'Ingresá el nombre del proveedor.',
       );
-      clearOrder();
+    }
+    try {
+      setSavingSupplier(true);
+      const created = await createSupplierIfNotExists(clean);
+      await loadSuppliers(created.name);
+      setNewSupplierName('');
+      setAddSupplierModal(false);
     } catch (e: any) {
-      Alert.alert('Error al generar el PDF', e?.message || 'No se pudo generar el PDF.');
+      Alert.alert(
+        'No se pudo guardar',
+        e?.message || 'Ocurrió un error al guardar el proveedor.',
+      );
+    } finally {
+      setSavingSupplier(false);
+    }
+  };
+
+  const executeGenerateAndCloseOrder = async () => {
+    if (items.length === 0 || generating) return;
+
+    try {
+      setGenerating(true);
+      const result = await createOrderPdf(items, {
+        supplier: selectedSupplier?.name,
+        note,
+      });
+
+      await saveOrderToHistory({
+        supplier: selectedSupplier?.name,
+        note,
+        pdfFileName: result.fileName,
+        pdfFilePath: result.filePath,
+      });
+
+      setSelectedSupplier(null);
+      setNote('');
+
+      Alert.alert(
+        'Pedido cerrado y guardado',
+        `Se generó "${result.fileName}" y el pedido quedó guardado en el historial.`,
+      );
+    } catch (e: any) {
+      Alert.alert(
+        'Error al generar PDF',
+        e?.message || 'No se pudo generar el archivo PDF.',
+      );
     } finally {
       setGenerating(false);
     }
   };
 
+  const handleGeneratePdf = () => {
+    if (items.length === 0 || generating) return;
+
+    Alert.alert(
+      'Confirmar generación de PDF',
+      'Si generás el PDF se cierra el pedido y se guarda.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Generar PDF',
+          onPress: executeGenerateAndCloseOrder,
+        },
+      ],
+    );
+  };
+
   return (
     <View style={s.screen}>
-      <Text style={s.title}>Detalle del pedido</Text>
+      <Text style={s.title}>Resumen del pedido ({items.length})</Text>
 
-      <FlatList
-        data={items}
-        keyExtractor={item => item.id}
-        ListEmptyComponent={
-          <Text style={s.sub}>No hay productos cargados en este pedido.</Text>
-        }
-        renderItem={({ item }) => (
-          <OrderRow
-            item={item}
-            onUpdateQty={updateItemQuantity}
-            onRemove={removeItem}
-          />
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        {loadingSuppliers ? (
+          <View style={[s.input, { flex: 1, alignItems: 'center' }]}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={[s.input, { flex: 1 }]}
+            onPress={() => setSupplierPickerOpen(prev => !prev)}
+          >
+            <Text
+              style={{
+                color: selectedSupplier ? colors.ink : colors.muted,
+                fontSize: 16,
+              }}
+            >
+              {selectedSupplier
+                ? selectedSupplier.name
+                : 'Seleccionar proveedor (opcional)...'}
+            </Text>
+          </TouchableOpacity>
         )}
-      />
 
-      {onBackToAdd && (
-        <TouchableOpacity style={s.btn} onPress={onBackToAdd}>
-          <Text style={s.btnText}>+ Añadir más productos</Text>
+        <TouchableOpacity
+          style={[s.actionBtn, { marginBottom: 10 }]}
+          onPress={() => setAddSupplierModal(true)}
+        >
+          <Text style={[s.actionBtnText, { color: colors.primary }]}>
+            + Nuevo
+          </Text>
         </TouchableOpacity>
+      </View>
+
+      {supplierPickerOpen && (
+        <View
+          style={{
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.line,
+            borderRadius: 10,
+            padding: 10,
+            marginBottom: 10,
+            maxHeight: 180,
+          }}
+        >
+          <TextInput
+            style={[s.input, { marginBottom: 8, padding: 10 }]}
+            placeholder="Buscar proveedor..."
+            placeholderTextColor={colors.muted}
+            value={supplierSearch}
+            onChangeText={setSupplierSearch}
+          />
+          <ScrollView keyboardShouldPersistTaps="handled">
+            {filteredSuppliers.length === 0 ? (
+              <Text style={s.sub}>No hay proveedores cargados.</Text>
+            ) : (
+              filteredSuppliers.map(sp => (
+                <TouchableOpacity
+                  key={sp.id}
+                  style={{
+                    paddingVertical: 10,
+                    paddingHorizontal: 8,
+                    borderBottomWidth: 1,
+                    borderBottomColor: colors.line,
+                  }}
+                  onPress={() => {
+                    setSelectedSupplier(sp);
+                    setSupplierPickerOpen(false);
+                    setSupplierSearch('');
+                  }}
+                >
+                  <Text style={s.name}>{sp.name}</Text>
+                </TouchableOpacity>
+              ))
+            )}
+          </ScrollView>
+        </View>
       )}
 
-      <TouchableOpacity
-        style={[s.btn, (generating || !items.length) && s.btnDisabled]}
-        onPress={handleGeneratePdf}
-        disabled={generating || !items.length}
+      <TextInput
+        style={s.input}
+        placeholder="Nota para el PDF (opcional)"
+        placeholderTextColor={colors.muted}
+        value={note}
+        onChangeText={setNote}
+      />
+
+      <ScrollView style={{ flex: 1, marginBottom: 10 }}>
+        {items.length === 0 ? (
+          <Text style={s.sub}>Todavía no cargaste productos en el pedido.</Text>
+        ) : (
+          items.map(item => <EditableOrderRow key={item.id} item={item} />)
+        )}
+      </ScrollView>
+
+      <View style={{ gap: 8 }}>
+        <TouchableOpacity
+          style={[s.btn, (items.length === 0 || generating) && s.btnDisabled]}
+          disabled={items.length === 0 || generating}
+          onPress={handleGeneratePdf}
+        >
+          <Text style={s.btnText}>
+            {generating ? 'Generando PDF...' : 'Generar PDF'}
+          </Text>
+        </TouchableOpacity>
+
+        {onBackToAdd && (
+          <TouchableOpacity style={s.actionBtn} onPress={onBackToAdd}>
+            <Text style={s.actionBtnText}>Seguir agregando productos</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <Modal
+        visible={addSupplierModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAddSupplierModal(false)}
       >
-        <Text style={s.btnText}>
-          {generating ? 'Generando PDF...' : `Generar PDF (${items.length})`}
-        </Text>
-      </TouchableOpacity>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(20, 33, 43, 0.45)',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: colors.surface,
+              borderRadius: 14,
+              padding: 18,
+              borderWidth: 1,
+              borderColor: colors.line,
+            }}
+          >
+            <Text style={[s.title, { fontSize: 20 }]}>Añadir proveedor</Text>
+            <TextInput
+              style={s.input}
+              placeholder="Nombre del proveedor"
+              placeholderTextColor={colors.muted}
+              value={newSupplierName}
+              onChangeText={setNewSupplierName}
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TouchableOpacity
+                style={[s.actionBtn, { flex: 1 }]}
+                onPress={() => setAddSupplierModal(false)}
+                disabled={savingSupplier}
+              >
+                <Text style={s.actionBtnText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.btn, { flex: 1 }, savingSupplier && s.btnDisabled]}
+                onPress={handleCreateSupplier}
+                disabled={savingSupplier}
+              >
+                <Text style={s.btnText}>
+                  {savingSupplier ? 'Guardando...' : 'Guardar'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
