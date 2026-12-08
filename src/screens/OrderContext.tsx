@@ -8,6 +8,8 @@ import React, {
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   getDocs,
   getFirestore,
   orderBy,
@@ -58,13 +60,26 @@ interface OrderContextValue {
   removeItem: (id: string) => void;
   clearOrder: () => void;
   saveOrderToHistory: (meta?: SaveClosedOrderInput) => Promise<ClosedOrder>;
+  deleteOrder: (id: string) => Promise<void>;
   refreshHistory: () => Promise<void>;
 }
 
 const OrderContext = createContext<OrderContextValue | undefined>(undefined);
 
+const TIMEOUT_MESSAGE = 'timeout';
+
 const normalizeName = (value: string) =>
   value.trim().replace(/\s+/g, ' ').toLowerCase();
+
+// Firestore espera confirmación del servidor en escrituras/borrados.
+// Sin conexión esa promesa no falla: se queda esperando. Con esto cortamos la espera.
+const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([
+    promise,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error(TIMEOUT_MESSAGE)), ms),
+    ),
+  ]);
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<OrderItem[]>([]);
@@ -78,14 +93,16 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
       const snap = await getDocs(q);
 
-      const loaded: ClosedOrder[] = snap.docs.map(doc => {
-        const data = doc.data() || {};
+      const loaded: ClosedOrder[] = snap.docs.map(d => {
+        const data = d.data() || {};
         const rawDate = data.createdAt?.toDate
           ? data.createdAt.toDate().toISOString()
-          : data.createdAt || data.created_at?.toDate?.()?.toISOString() || new Date().toISOString();
+          : data.createdAt ||
+            data.created_at?.toDate?.()?.toISOString() ||
+            new Date().toISOString();
 
         return {
-          id: doc.id,
+          id: d.id,
           createdAt: String(rawDate),
           supplier: data.supplier ? String(data.supplier) : undefined,
           note: data.note ? String(data.note) : undefined,
@@ -179,15 +196,18 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const db = getFirestore();
-      const ref = await addDoc(collection(db, 'orders'), {
-        createdAt: serverTimestamp(),
-        created_at: serverTimestamp(),
-        supplier: cleanSupplier ?? null,
-        note: cleanNote ?? null,
-        pdfFileName: meta.pdfFileName ?? null,
-        pdfFilePath: meta.pdfFilePath ?? null,
-        items: snapshotItems,
-      });
+      const ref = await withTimeout(
+        addDoc(collection(db, 'orders'), {
+          createdAt: serverTimestamp(),
+          created_at: serverTimestamp(),
+          supplier: cleanSupplier ?? null,
+          note: cleanNote ?? null,
+          pdfFileName: meta.pdfFileName ?? null,
+          pdfFilePath: meta.pdfFilePath ?? null,
+          items: snapshotItems,
+        }),
+        5000,
+      );
       docId = ref.id;
     } catch {
       // Si no hay conexión o falla Firestore, igualmente queda en el historial de la sesión
@@ -208,6 +228,25 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     return closed;
   };
 
+  const deleteOrder = async (id: string): Promise<void> => {
+    const previous = history;
+    // Se saca de la pantalla enseguida; si falla de verdad, se restaura.
+    setHistory(prev => prev.filter(o => o.id !== id));
+
+    // Los pedidos "local-..." nunca llegaron a Firestore: no hay nada que borrar allá.
+    if (id.startsWith('local-')) return;
+
+    try {
+      await withTimeout(deleteDoc(doc(getFirestore(), 'orders', id)), 5000);
+    } catch (e: any) {
+      // Si solo fue lento o sin conexión, Firestore lo borra cuando pueda.
+      if (e?.message !== TIMEOUT_MESSAGE) {
+        setHistory(previous);
+        throw e;
+      }
+    }
+  };
+
   return (
     <OrderContext.Provider
       value={{
@@ -221,6 +260,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         removeItem,
         clearOrder,
         saveOrderToHistory,
+        deleteOrder,
         refreshHistory,
       }}
     >

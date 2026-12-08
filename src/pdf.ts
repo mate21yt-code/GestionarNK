@@ -3,20 +3,15 @@ import { formatQty, Unit } from './utils';
 
 const resolvePdfConverter = (): ((opts: any) => Promise<any>) => {
   const mod: any = RNHTMLtoPDFModule as any;
-  if (typeof mod?.convert === 'function') {
-    return mod.convert.bind(mod);
-  }
-  if (typeof mod?.default?.convert === 'function') {
-    return mod.default.convert.bind(mod.default);
-  }
-  if (typeof mod?.generate === 'function') {
-    return mod.generate.bind(mod);
-  }
-  if (typeof mod?.default?.generate === 'function') {
-    return mod.default.generate.bind(mod.default);
+  for (const holder of [mod, mod?.default]) {
+    for (const name of ['generatePDF', 'convert', 'generate']) {
+      if (typeof holder?.[name] === 'function') {
+        return holder[name].bind(holder);
+      }
+    }
   }
   throw new Error(
-    'No se encontró la función convert en react-native-html-to-pdf. Revisá la instalación o recompilá la app.',
+    `No se encontró la función para generar PDF. Exports disponibles: ${Object.keys(mod || {}).join(', ') || '(ninguno)'}`,
   );
 };
 

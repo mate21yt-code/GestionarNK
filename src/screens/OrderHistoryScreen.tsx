@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   ScrollView,
   Text,
@@ -24,8 +25,37 @@ function formatDateTime(iso: string): string {
 }
 
 export default function OrderHistoryScreen() {
-  const { history, loadingHistory, refreshHistory } = useOrder();
+  const { history, loadingHistory, refreshHistory, deleteOrder } = useOrder();
   const [selectedOrder, setSelectedOrder] = useState<ClosedOrder | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const confirmDelete = (order: ClosedOrder) => {
+    Alert.alert(
+      'Eliminar pedido',
+      '¿Seguro que querés eliminar este pedido del historial? No se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setDeleting(true);
+              await deleteOrder(order.id);
+              setSelectedOrder(null);
+            } catch (e: any) {
+              Alert.alert(
+                'No se pudo eliminar',
+                e?.message || 'Ocurrió un error al eliminar el pedido.',
+              );
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   return (
     <View style={s.screen}>
@@ -178,8 +208,22 @@ export default function OrderHistoryScreen() {
                 </Text>
 
                 <TouchableOpacity
+                  style={[
+                    s.actionBtn,
+                    { marginBottom: 8, opacity: deleting ? 0.6 : 1 },
+                  ]}
+                  disabled={deleting}
+                  onPress={() => confirmDelete(selectedOrder)}
+                >
+                  <Text style={[s.actionBtnText, { color: '#D64545' }]}>
+                    {deleting ? 'Eliminando...' : 'Eliminar pedido'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                   style={s.btn}
                   onPress={() => setSelectedOrder(null)}
+                  disabled={deleting}
                 >
                   <Text style={s.btnText}>Cerrar</Text>
                 </TouchableOpacity>

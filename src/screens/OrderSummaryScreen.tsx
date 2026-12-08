@@ -231,14 +231,16 @@ export default function OrderSummaryScreen({
   };
 
   const executeGenerateAndCloseOrder = async () => {
-    if (items.length === 0 || generating) return;
+    if (items.length === 0 || generating || !selectedSupplier) return;
 
     try {
       setGenerating(true);
+      console.log('[PDF] inicio');
       const result = await createOrderPdf(items, {
         supplier: selectedSupplier?.name,
         note,
       });
+      console.log('[PDF] generado', result);
 
       await saveOrderToHistory({
         supplier: selectedSupplier?.name,
@@ -246,6 +248,7 @@ export default function OrderSummaryScreen({
         pdfFileName: result.fileName,
         pdfFilePath: result.filePath,
       });
+      console.log('[PDF] guardado');
 
       setSelectedSupplier(null);
       setNote('');
@@ -262,23 +265,30 @@ export default function OrderSummaryScreen({
     } finally {
       setGenerating(false);
     }
+    
   };
 
   const handleGeneratePdf = () => {
-    if (items.length === 0 || generating) return;
+  if (items.length === 0 || generating) return;
 
+  if (!selectedSupplier) {
     Alert.alert(
-      'Confirmar generación de PDF',
-      'Si generás el PDF se cierra el pedido y se guarda.',
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Generar PDF',
-          onPress: executeGenerateAndCloseOrder,
-        },
-      ],
+      'Falta el proveedor',
+      'Seleccioná un proveedor para generar el PDF.',
     );
-  };
+    setSupplierPickerOpen(true);
+    return;
+  }
+
+  Alert.alert(
+    'Confirmar generación de PDF',
+    'Si generás el PDF se cierra el pedido y se guarda.',
+    [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Generar PDF', onPress: executeGenerateAndCloseOrder },
+    ],
+  );
+};
 
   return (
     <View style={s.screen}>
@@ -302,7 +312,7 @@ export default function OrderSummaryScreen({
             >
               {selectedSupplier
                 ? selectedSupplier.name
-                : 'Seleccionar proveedor (opcional)...'}
+                : 'Seleccionar proveedor (obligatorio)'}
             </Text>
           </TouchableOpacity>
         )}

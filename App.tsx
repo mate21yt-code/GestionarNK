@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { SafeAreaView, StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  SafeAreaView,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { getAuth, onAuthStateChanged, signOut } from '@react-native-firebase/auth';
 import { OrderProvider, useOrder } from './src/screens/OrderContext';
 import LoginScreen from './src/screens/LoginScreen';
@@ -55,7 +62,10 @@ function MainApp() {
             </Text>
           </TouchableOpacity>
         ))}
-        <TouchableOpacity style={{ padding: 14, justifyContent: 'center' }} onPress={() => signOut(getAuth())}>
+        <TouchableOpacity
+          style={{ padding: 14, justifyContent: 'center' }}
+          onPress={() => signOut(getAuth())}
+        >
           <Text style={{ color: colors.muted, fontSize: 13 }}>Salir</Text>
         </TouchableOpacity>
       </View>
@@ -68,14 +78,43 @@ export default function App() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(getAuth(), (u: any) => {
-      setUser(u);
+    const fallbackTimer = setTimeout(() => {
       setReady(true);
-    });
-    return unsub;
+    }, 2500);
+
+    let unsubscribe = () => {};
+    try {
+      unsubscribe = onAuthStateChanged(getAuth(), (u: any) => {
+        clearTimeout(fallbackTimer);
+        setUser(u);
+        setReady(true);
+      });
+    } catch {
+      clearTimeout(fallbackTimer);
+      setReady(true);
+    }
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      unsubscribe();
+    };
   }, []);
 
-  if (!ready) return null;
+  if (!ready) {
+    return (
+      <SafeAreaView
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
+        <ActivityIndicator size="large" color={colors.primary} />
+      </SafeAreaView>
+    );
+  }
 
   if (!user) {
     return (
